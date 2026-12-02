@@ -384,9 +384,11 @@
   const OVERPASS_URLS    = [
     'https://overpass-api.de/api/interpreter',
     'https://overpass.kumi.systems/api/interpreter',
+    'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
   ];
   const ER_SEARCH_RADII_M = [25_000, 100_000];
-  const ER_LOOKUP_TIMEOUT_MS = 10_000;
+  const ER_LOOKUP_TIMEOUT_MS = 25_000;
+  const OVERPASS_HEDGE_MS = 1500;
   const ER_TAP_MAX_WAIT_MS = 5000;
   const EARTH_RADIUS_MI  = 3958.8;
 
@@ -662,24 +664,44 @@
     return [street, region].filter(Boolean).join(', ');
   }
 
-  async function queryOverpass(query) {
-    for (const url of OVERPASS_URLS) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), ER_LOOKUP_TIMEOUT_MS);
-      try {
+  /*
+   * Public Overpass servers are often slow or overloaded, so a request that
+   * hangs on one mirror must not hold up the others. Each mirror starts
+   * OVERPASS_HEDGE_MS after the previous one (or at once if the previous one
+   * fails), the first good answer wins, and the rest are cancelled.
+   */
+  function queryOverpass(query) {
+    const controllers = OVERPASS_URLS.map(() => new AbortController());
+    const timer = setTimeout(() => controllers.forEach(c => c.abort()), ER_LOOKUP_TIMEOUT_MS);
+    let previousSettled = Promise.resolve();
+
+    const attempts = OVERPASS_URLS.map((url, i) => {
+      const { signal } = controllers[i];
+      const startAfter = i === 0
+        ? Promise.resolve()
+        : Promise.race([wait(OVERPASS_HEDGE_MS * i), previousSettled]);
+      const attempt = startAfter.then(async () => {
+        if (signal.aborted) throw new Error('Cancelled');
         const res = await fetch(url, {
           method: 'POST',
           body: new URLSearchParams({ data: query }),
-          signal: controller.signal,
+          signal,
         });
-        if (res.ok) return (await res.json()).elements || [];
-      } catch {
-        // Try the next mirror.
-      } finally {
+        if (!res.ok) throw new Error(`Overpass HTTP ${res.status}`);
+        const data = await res.json();
+        if (!Array.isArray(data.elements)) throw new Error('Unexpected Overpass response');
+        return data.elements;
+      });
+      previousSettled = attempt.catch(() => {});
+      return attempt;
+    });
+
+    return Promise.any(attempts)
+      .catch(() => { throw new Error('Hospital lookup unavailable'); })
+      .finally(() => {
         clearTimeout(timer);
-      }
-    }
-    throw new Error('Hospital lookup unavailable');
+        controllers.forEach(c => c.abort());
+      });
   }
 
   /*
@@ -689,7 +711,7 @@
    */
   async function findNearestER(coords) {
     for (const radius of ER_SEARCH_RADII_M) {
-      const query = `[out:json][timeout:10];nwr(around:${radius},${coords.lat},${coords.lng})`
+      const query = `[out:json][timeout:25];nwr(around:${radius},${coords.lat},${coords.lng})`
         + '["amenity"="hospital"]["emergency"!="no"];out center tags;';
       const hospitals = (await queryOverpass(query))
         .map(el => ({

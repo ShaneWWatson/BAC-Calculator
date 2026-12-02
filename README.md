@@ -59,7 +59,8 @@ When BAC reaches 0.20%, the app asks the free [OpenStreetMap Overpass API](https
 - It searches within about 15 miles, then about 60 miles if nothing is found.
 - It picks the closest hospital tagged with an emergency department (`emergency=yes`). If none are tagged, it uses the closest hospital not tagged `emergency=no`.
 - Distance is a straight line, not driving distance.
-- If the main server is down, it tries a mirror. If both fail, or the lookup takes over 5 seconds after you tap, Uber opens with just your pickup point so you are never stuck waiting.
+- Public Overpass servers are often busy, so the app asks three of them (overpass-api.de, overpass.kumi.systems, and maps.mail.ru), starting the next one 1.5 seconds later or as soon as one fails. The first answer wins.
+- If they all fail, or the lookup takes over 5 seconds after you tap, Uber opens with just your pickup point so you are never stuck waiting.
 - The result is only as good as OpenStreetMap's data. Always confirm the destination in Uber, and call 911 for a true emergency.
 
 ## Development
