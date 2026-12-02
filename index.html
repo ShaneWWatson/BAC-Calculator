@@ -150,6 +150,8 @@
   .btn-uber { background: #ffffff; color: #000000; }
   .btn-er   { background: var(--red); color: #ffffff; }
 
+  .er-info { font-size: 12px; color: var(--text); text-align: center; line-height: 1.5; margin: -4px 0 12px; }
+
   .geo-status { font-size: 12px; color: var(--muted); text-align: center; margin-bottom: 8px; min-height: 16px; }
 
   .gauge-card {
@@ -304,6 +306,7 @@
     </svg>
     Emergency - Get Ride to Nearest ER
   </a>
+  <p class="er-info" id="er-info" role="status" hidden></p>
 
   <a id="uber-btn" class="btn-ride btn-uber" href="https://m.uber.com/ul/" hidden>
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -378,6 +381,14 @@
   const GAUGE_START      = -210;
   const GAUGE_END        = 30;
   const UBER_BASE_URL    = 'https://m.uber.com/ul/';
+  const OVERPASS_URLS    = [
+    'https://overpass-api.de/api/interpreter',
+    'https://overpass.kumi.systems/api/interpreter',
+  ];
+  const ER_SEARCH_RADII_M = [25_000, 100_000];
+  const ER_LOOKUP_TIMEOUT_MS = 10_000;
+  const ER_TAP_MAX_WAIT_MS = 5000;
+  const EARTH_RADIUS_MI  = 3958.8;
 
   const PRESETS = [
     { name: 'Beer (regular)', abv: 5,  oz: 12  },
@@ -419,6 +430,7 @@
     activeTab: 'preset',
     userCoords: null,
     refreshTimer: null,
+    erLookup: null,
   };
 
   function clearOnExceed(input) {
@@ -449,6 +461,7 @@
   }
 
   const toRad = deg => deg * Math.PI / 180;
+  const wait  = ms => new Promise(resolve => setTimeout(resolve, ms));
 
   function gaugePoint(angle) {
     return {
@@ -555,6 +568,8 @@
     $('tx-limit').textContent = TX_LIMIT_LABELS[state.profile.ageGroup];
     $('uber-btn').hidden    = status.ride !== 'uber';
     $('uber-er-btn').hidden = status.ride !== 'er';
+    $('er-info').hidden     = status.ride !== 'er' || !$('er-info').textContent;
+    if (status.ride === 'er') prefetchNearestER();
   }
 
   function formatEta(totalMinutes) {
@@ -633,21 +648,122 @@
     });
   }
 
-  function buildUberUrl(coords, toER) {
+  function distanceMiles(a, b) {
+    const dLat = toRad(b.lat - a.lat);
+    const dLng = toRad(b.lng - a.lng);
+    const h = Math.sin(dLat / 2) ** 2
+      + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+    return 2 * EARTH_RADIUS_MI * Math.asin(Math.sqrt(h));
+  }
+
+  function formatAddress(tags) {
+    const street = [tags['addr:housenumber'], tags['addr:street']].filter(Boolean).join(' ');
+    const region = [tags['addr:city'], tags['addr:state']].filter(Boolean).join(', ');
+    return [street, region].filter(Boolean).join(', ');
+  }
+
+  async function queryOverpass(query) {
+    for (const url of OVERPASS_URLS) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), ER_LOOKUP_TIMEOUT_MS);
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          body: new URLSearchParams({ data: query }),
+          signal: controller.signal,
+        });
+        if (res.ok) return (await res.json()).elements || [];
+      } catch {
+        // Try the next mirror.
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    throw new Error('Hospital lookup unavailable');
+  }
+
+  /*
+   * Finds the closest hospital tagged in OpenStreetMap as having an emergency
+   * department. Hospitals with no emergency tag are used only when none are
+   * tagged, and hospitals tagged emergency=no are never used.
+   */
+  async function findNearestER(coords) {
+    for (const radius of ER_SEARCH_RADII_M) {
+      const query = `[out:json][timeout:10];nwr(around:${radius},${coords.lat},${coords.lng})`
+        + '["amenity"="hospital"]["emergency"!="no"];out center tags;';
+      const hospitals = (await queryOverpass(query))
+        .map(el => ({
+          name: el.tags?.name || 'Hospital',
+          address: formatAddress(el.tags || {}),
+          lat: el.lat ?? el.center?.lat,
+          lng: el.lon ?? el.center?.lon,
+          hasER: el.tags?.emergency === 'yes',
+        }))
+        .filter(h => Number.isFinite(h.lat) && Number.isFinite(h.lng))
+        .map(h => ({ ...h, miles: distanceMiles(coords, h) }))
+        .sort((a, b) => a.miles - b.miles);
+      const best = hospitals.find(h => h.hasER) || hospitals[0];
+      if (best) return best;
+    }
+    return null;
+  }
+
+  function showERInfo(text) {
+    const el = $('er-info');
+    el.textContent = text;
+    el.hidden = !text || $('uber-er-btn').hidden;
+  }
+
+  function lookupNearestER(coords) {
+    if (!state.erLookup) {
+      showERInfo('Finding the nearest emergency room...');
+      state.erLookup = findNearestER(coords)
+        .then(er => {
+          showERInfo(er
+            ? `Nearest ER: ${er.name} (${er.miles.toFixed(1)} mi)`
+            : 'No emergency room found nearby. Choose a hospital in Uber.');
+          return er;
+        })
+        .catch(() => {
+          state.erLookup = null;
+          showERInfo('Could not look up the nearest ER. Choose a hospital in Uber.');
+          return null;
+        });
+    }
+    return state.erLookup;
+  }
+
+  async function prefetchNearestER() {
+    if (state.erLookup) return;
+    const coords = state.userCoords || await getLocation({ silent: true });
+    if (coords) lookupNearestER(coords);
+  }
+
+  function buildUberUrl(coords, er) {
     const params = ['action=setPickup'];
     if (coords) {
       params.push(`pickup[latitude]=${coords.lat}`, `pickup[longitude]=${coords.lng}`);
     } else {
       params.push('pickup=my_location');
     }
-    if (toER) params.push(`dropoff[nickname]=${encodeURIComponent('Nearest Emergency Room')}`);
+    if (er) {
+      params.push(
+        `dropoff[latitude]=${er.lat}`,
+        `dropoff[longitude]=${er.lng}`,
+        `dropoff[nickname]=${encodeURIComponent(er.name)}`
+      );
+      if (er.address) params.push(`dropoff[formatted_address]=${encodeURIComponent(er.address)}`);
+    }
     return `${UBER_BASE_URL}?${params.join('&')}`;
   }
 
   async function openUber(event, toER) {
     event.preventDefault();
     const coords = state.userCoords || await getLocation();
-    window.location.href = buildUberUrl(coords, toER);
+    const er = toER && coords
+      ? await Promise.race([lookupNearestER(coords), wait(ER_TAP_MAX_WAIT_MS).then(() => null)])
+      : null;
+    window.location.href = buildUberUrl(coords, er);
   }
 
   function showScreen(id) {
@@ -682,6 +798,8 @@
     clearInterval(state.refreshTimer);
     state.drinks = [];
     state.userCoords = null;
+    state.erLookup = null;
+    showERInfo('');
     closePanel();
     renderLog();
     showScreen('screen-setup');

@@ -18,12 +18,12 @@ A mobile web app that estimates your blood alcohol content (BAC) from the drinks
   | Under 21 | Any detectable alcohol | Tex. Alco. Bev. Code sec. 106.041 |
 
 - **Call a Ride** button that opens Uber with your current location as the pickup point once you are near or over your limit.
-- **Emergency button** at 0.20% or higher that opens Uber with an emergency room as the destination label.
+- **Emergency button** at 0.20% or higher. The app finds the nearest hospital with an emergency room and opens Uber with it set as the drop-off.
 - **Input safety:** typing a dash clears a number field, a weight outside 0 to 700 lbs clears the field, and ABV and fl oz are clamped to their valid ranges.
 
 ## Install on Android
 
-The whole app is a single file, `index.html`, with no build step and no network dependencies.
+The whole app is a single file, `index.html`, with no build step. It only needs the internet for the ER lookup and Uber.
 
 1. Put `index.html` on your phone, or host it (for example with GitHub Pages).
 2. Open it in **Chrome**.
@@ -50,8 +50,17 @@ where `r` is 0.68 for males and 0.55 for females. BAC then falls by 0.015% per h
 ## Known limitations
 
 - The model assumes instant absorption, so BAC right after a drink reads higher than it really is for the first 30 to 90 minutes.
-- Uber's link format cannot search for "the nearest ER". The emergency button sets your pickup point and labels the destination, but you must confirm the actual hospital in the Uber app.
-- Location is only used to fill in the Uber pickup point. It never leaves your device except in the link sent to Uber.
+- Location is only sent to two places: Uber (as your pickup point) and the OpenStreetMap lookup below (to find an ER). It is not stored.
+
+## Nearest ER lookup
+
+When BAC reaches 0.20%, the app asks the free [OpenStreetMap Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) for hospitals near you. No API key or account is needed.
+
+- It searches within about 15 miles, then about 60 miles if nothing is found.
+- It picks the closest hospital tagged with an emergency department (`emergency=yes`). If none are tagged, it uses the closest hospital not tagged `emergency=no`.
+- Distance is a straight line, not driving distance.
+- If the main server is down, it tries a mirror. If both fail, or the lookup takes over 5 seconds after you tap, Uber opens with just your pickup point so you are never stuck waiting.
+- The result is only as good as OpenStreetMap's data. Always confirm the destination in Uber, and call 911 for a true emergency.
 
 ## Development
 
