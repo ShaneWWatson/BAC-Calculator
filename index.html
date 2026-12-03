@@ -381,14 +381,9 @@
   const GAUGE_START      = -210;
   const GAUGE_END        = 30;
   const UBER_BASE_URL    = 'https://m.uber.com/ul/';
-  const OVERPASS_URLS    = [
-    'https://overpass-api.de/api/interpreter',
-    'https://overpass.kumi.systems/api/interpreter',
-    'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
-  ];
-  const ER_SEARCH_RADII_M = [25_000, 100_000];
-  const ER_LOOKUP_TIMEOUT_MS = 25_000;
-  const OVERPASS_HEDGE_MS = 1500;
+  const ER_LIST_URL      = 'er-hospitals.json';
+  const ER_LIST_TIMEOUT_MS = 10_000;
+  const ER_MAX_MILES     = 150;
   const ER_TAP_MAX_WAIT_MS = 5000;
   const EARTH_RADIUS_MI  = 3958.8;
 
@@ -658,76 +653,48 @@
     return 2 * EARTH_RADIUS_MI * Math.asin(Math.sqrt(h));
   }
 
-  function formatAddress(tags) {
-    const street = [tags['addr:housenumber'], tags['addr:street']].filter(Boolean).join(' ');
-    const region = [tags['addr:city'], tags['addr:state']].filter(Boolean).join(', ');
-    return [street, region].filter(Boolean).join(', ');
-  }
+  let erListPromise = null;
 
   /*
-   * Public Overpass servers are often slow or overloaded, so a request that
-   * hangs on one mirror must not hold up the others. Each mirror starts
-   * OVERPASS_HEDGE_MS after the previous one (or at once if the previous one
-   * fails), the first good answer wins, and the rest are cancelled.
+   * Loads the hospital list that ships with the app (built from U.S.
+   * government data by scripts/build-er-hospitals.mjs). It comes from the
+   * same server as this page, so the user's location is never sent anywhere
+   * except in the Uber link.
    */
-  function queryOverpass(query) {
-    const controllers = OVERPASS_URLS.map(() => new AbortController());
-    const timer = setTimeout(() => controllers.forEach(c => c.abort()), ER_LOOKUP_TIMEOUT_MS);
-    let previousSettled = Promise.resolve();
-
-    const attempts = OVERPASS_URLS.map((url, i) => {
-      const { signal } = controllers[i];
-      const startAfter = i === 0
-        ? Promise.resolve()
-        : Promise.race([wait(OVERPASS_HEDGE_MS * i), previousSettled]);
-      const attempt = startAfter.then(async () => {
-        if (signal.aborted) throw new Error('Cancelled');
-        const res = await fetch(url, {
-          method: 'POST',
-          body: new URLSearchParams({ data: query }),
-          signal,
-        });
-        if (!res.ok) throw new Error(`Overpass HTTP ${res.status}`);
-        const data = await res.json();
-        if (!Array.isArray(data.elements)) throw new Error('Unexpected Overpass response');
-        return data.elements;
+  function loadERList() {
+    if (!erListPromise) {
+      erListPromise = (async () => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), ER_LIST_TIMEOUT_MS);
+        try {
+          const res = await fetch(ER_LIST_URL, { signal: controller.signal });
+          if (!res.ok) throw new Error(`Hospital list HTTP ${res.status}`);
+          const data = await res.json();
+          if (!Array.isArray(data.hospitals)) throw new Error('Unexpected hospital list');
+          return data.hospitals;
+        } finally {
+          clearTimeout(timer);
+        }
+      })().catch(err => {
+        erListPromise = null;
+        throw err;
       });
-      previousSettled = attempt.catch(() => {});
-      return attempt;
-    });
-
-    return Promise.any(attempts)
-      .catch(() => { throw new Error('Hospital lookup unavailable'); })
-      .finally(() => {
-        clearTimeout(timer);
-        controllers.forEach(c => c.abort());
-      });
+    }
+    return erListPromise;
   }
 
   /*
-   * Finds the closest hospital tagged in OpenStreetMap as having an emergency
-   * department. Hospitals with no emergency tag are used only when none are
-   * tagged, and hospitals tagged emergency=no are never used.
+   * Finds the closest hospital that reports an emergency department to
+   * Medicare, within ER_MAX_MILES (the list covers Texas and its neighbor
+   * states). Returns null when nothing is close enough.
    */
   async function findNearestER(coords) {
-    for (const radius of ER_SEARCH_RADII_M) {
-      const query = `[out:json][timeout:25];nwr(around:${radius},${coords.lat},${coords.lng})`
-        + '["amenity"="hospital"]["emergency"!="no"];out center tags;';
-      const hospitals = (await queryOverpass(query))
-        .map(el => ({
-          name: el.tags?.name || 'Hospital',
-          address: formatAddress(el.tags || {}),
-          lat: el.lat ?? el.center?.lat,
-          lng: el.lon ?? el.center?.lon,
-          hasER: el.tags?.emergency === 'yes',
-        }))
-        .filter(h => Number.isFinite(h.lat) && Number.isFinite(h.lng))
-        .map(h => ({ ...h, miles: distanceMiles(coords, h) }))
-        .sort((a, b) => a.miles - b.miles);
-      const best = hospitals.find(h => h.hasER) || hospitals[0];
-      if (best) return best;
+    let best = null;
+    for (const h of await loadERList()) {
+      const miles = distanceMiles(coords, h);
+      if (!best || miles < best.miles) best = { ...h, miles };
     }
-    return null;
+    return best && best.miles <= ER_MAX_MILES ? best : null;
   }
 
   function showERInfo(text) {

@@ -11,7 +11,8 @@
   "scripts": {
     "lint": "npm run lint:html && npm run lint:js",
     "lint:html": "html-validate index.html",
-    "lint:js": "eslint index.html"
+    "lint:js": "eslint index.html scripts",
+    "build:er-list": "node scripts/build-er-hospitals.mjs"
   },
   "type": "module",
   "devDependencies": {

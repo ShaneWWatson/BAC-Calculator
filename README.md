@@ -50,18 +50,40 @@ where `r` is 0.68 for males and 0.55 for females. BAC then falls by 0.015% per h
 ## Known limitations
 
 - The model assumes instant absorption, so BAC right after a drink reads higher than it really is for the first 30 to 90 minutes.
-- Location is only sent to two places: Uber (as your pickup point) and the OpenStreetMap lookup below (to find an ER). It is not stored.
+- Location is only sent to Uber (as your pickup point). The ER lookup below runs on the phone. Location is not stored.
 
 ## Nearest ER lookup
 
-When BAC reaches 0.20%, the app asks the free [OpenStreetMap Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) for hospitals near you. No API key or account is needed.
+When BAC reaches 0.20%, the app finds the closest emergency room and sets it as the Uber drop-off.
 
-- It searches within about 15 miles, then about 60 miles if nothing is found.
-- It picks the closest hospital tagged with an emergency department (`emergency=yes`). If none are tagged, it uses the closest hospital not tagged `emergency=no`.
-- Distance is a straight line, not driving distance.
-- Public Overpass servers are often busy, so the app asks three of them (overpass-api.de, overpass.kumi.systems, and maps.mail.ru), starting the next one 1.5 seconds later or as soon as one fails. The first answer wins.
-- If they all fail, or the lookup takes over 5 seconds after you tap, Uber opens with just your pickup point so you are never stuck waiting.
-- The result is only as good as OpenStreetMap's data. Always confirm the destination in Uber, and call 911 for a true emergency.
+- The hospital list ships with the app as `er-hospitals.json`. It is loaded from the same server as the app, and the search runs on the phone. Your location is not sent to any map service.
+- The list covers hospitals in Texas, New Mexico, Oklahoma, Arkansas, and Louisiana that report an emergency department to Medicare. Children's, psychiatric, cancer, VA, and military hospitals are left out because they may not take every adult walk-in.
+- It does not include freestanding ERs, which are not Medicare hospitals.
+- Distance is a straight line, not driving distance. Nothing more than 150 miles away is used.
+- If the list cannot load, or the lookup takes over 5 seconds after you tap, Uber opens with just your pickup point so you are never stuck waiting.
+- Always confirm the destination in Uber, and call 911 for a true emergency.
+
+### Data sources
+
+All sources are U.S. government services. None need an API key.
+
+| Source | Used for |
+| --- | --- |
+| [CMS Hospital General Information](https://data.cms.gov/provider-data/dataset/xubh-q36u) | Hospital names, addresses, and whether each has emergency services |
+| [U.S. Census Bureau Geocoder](https://geocoding.geo.census.gov/) | Turning addresses into map coordinates |
+| [USGS National Structures Dataset](https://carto.nationalmap.gov/arcgis/rest/services/structures/MapServer) | Coordinates for hospitals the Census geocoder cannot place |
+
+### Updating the hospital list
+
+CMS updates its file every few months. To rebuild the list:
+
+```bash
+npm run build:er-list
+```
+
+The script prints any hospitals it could not place on the map. They are left out of the list.
+
+CMS data has some errors. For example, it lists Dell Seton Medical Center in Austin (a Level I trauma center) as having no emergency services. Hand-checked fixes live in `scripts/er-overrides.json`, and each one records why it was added.
 
 ## Development
 
