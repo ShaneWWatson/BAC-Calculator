@@ -1,0 +1,13 @@
+{
+  "comment": "Hand-checked fixes for errors in the CMS data. Each entry needs a reason and a source.",
+  "include": [
+    {
+      "name": "Dell Seton Medical Center at the University of Texas",
+      "address": "1500 Red River St, Austin, TX 78701",
+      "lat": 30.27647,
+      "lng": -97.73403,
+      "reason": "Level I trauma center with a 24-hour ER, but CMS lists it with Emergency Services = No and an old address (CMS ID 450124).",
+      "source": "Coordinates from the USGS National Structures Dataset."
+    }
+  ]
+}

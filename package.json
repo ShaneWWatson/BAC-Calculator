@@ -1,0 +1,25 @@
+{
+  "name": "bac-calculator",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mobile web app that estimates blood alcohol content and checks it against Texas driving limits.",
+  "license": "GPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ShaneWWatson/BAC-Calculator.git"
+  },
+  "scripts": {
+    "lint": "npm run lint:html && npm run lint:js",
+    "lint:html": "html-validate index.html",
+    "lint:js": "eslint index.html scripts",
+    "build:er-list": "node scripts/build-er-hospitals.mjs"
+  },
+  "type": "module",
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "eslint-plugin-html": "^8.2.1",
+    "globals": "^17.15.0",
+    "html-validate": "^11.24.0"
+  }
+}

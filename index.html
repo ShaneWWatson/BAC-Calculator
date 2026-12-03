@@ -1,0 +1,955 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="description" content="Estimate your blood alcohol content and check it against Texas driving limits.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0d0d15">
+<title>BAC Tracker - Texas</title>
+<style>
+  :root {
+    --gold:     #f0a500;
+    --gold-dim: #7a5300;
+    --gold-bg:  rgba(240, 165, 0, 0.10);
+    --green:    #34d399;
+    --amber:    #fbbf24;
+    --orange:   #fb923c;
+    --red:      #f87171;
+    --red-deep: #ef4444;
+    --bg:       #0d0d15;
+    --bg2:      #151520;
+    --bg3:      #1c1c2a;
+    --border:   rgba(255, 255, 255, 0.09);
+    --text:     #e8e0d0;
+    --muted:    #7a7060;
+    --faint:    #5c5246;
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  [hidden] { display: none !important; }
+
+  html, body {
+    min-height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: Georgia, serif;
+    overflow-x: hidden;
+  }
+
+  body { padding-bottom: env(safe-area-inset-bottom, 16px); }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(14px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+
+  button:focus-visible,
+  a:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+  .screen { min-height: 100vh; padding: 0 16px 32px; animation: fadeUp 0.35s ease; }
+
+  .header { padding-top: max(env(safe-area-inset-top), 20px); }
+
+  .logo-row { display: flex; align-items: baseline; gap: 8px; padding-top: 8px; }
+  .logo-bac { font-size: 28px; font-weight: 700; color: var(--gold); letter-spacing: -0.5px; }
+  .logo-sub { font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); }
+  .logo-state { margin-left: auto; font-size: 11px; letter-spacing: 0.1em; color: var(--gold-dim); padding: 3px 8px; border: 1px solid var(--gold-dim); border-radius: 20px; text-transform: uppercase; }
+
+  .divider { height: 1px; background: linear-gradient(to right, var(--gold), transparent); margin: 8px 0 22px; }
+
+  .intro { color: var(--muted); margin-bottom: 24px; font-size: 15px; line-height: 1.7; }
+
+  .field { margin-bottom: 18px; }
+  .field-tight { margin-bottom: 12px; }
+  .field-label { display: block; font-size: 11px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+  .field-label-note { font-size: 10px; }
+
+  input[type="number"],
+  input[type="text"] {
+    width: 100%;
+    padding: 14px 16px;
+    font-size: 17px;
+    font-family: Georgia, serif;
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    color: var(--text);
+    outline: none;
+    appearance: none;
+    -webkit-appearance: none;
+  }
+
+  input:focus { border-color: var(--gold-dim); }
+  input[type="number"]::-webkit-inner-spin-button { opacity: 0.4; }
+  input.invalid { border-color: var(--red); }
+
+  .error-msg { font-size: 12px; color: var(--red); margin-top: 6px; min-height: 0; }
+
+  .seg-row { display: flex; gap: 10px; }
+  .seg {
+    flex: 1; padding: 12px 6px; border: 1px solid var(--border); border-radius: 12px;
+    background: var(--bg2); color: var(--muted); cursor: pointer;
+    font-family: Georgia, serif; font-size: 14px; text-align: center; transition: all 0.15s;
+  }
+  .seg[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); background: var(--gold-bg); }
+
+  .hint { font-size: 11px; color: var(--faint); margin-top: 6px; line-height: 1.5; }
+
+  .btn-primary {
+    width: 100%; padding: 16px; background: linear-gradient(135deg, var(--gold), #c97f00);
+    border: none; border-radius: 14px; color: #0a0a0f;
+    font-family: Georgia, serif; font-size: 16px; font-weight: 700;
+    cursor: pointer; letter-spacing: 0.04em; margin-top: 8px;
+  }
+
+  .btn-outline {
+    width: 100%; padding: 13px; border: 1px dashed rgba(240, 165, 0, 0.4);
+    border-radius: 14px; background: var(--gold-bg); color: var(--gold);
+    font-family: Georgia, serif; font-size: 15px; cursor: pointer; letter-spacing: 0.04em;
+    margin-bottom: 12px;
+  }
+
+  .btn-cancel {
+    flex: 1; padding: 13px; border: 1px solid var(--border); border-radius: 12px;
+    background: transparent; color: var(--muted); cursor: pointer;
+    font-family: Georgia, serif; font-size: 14px;
+  }
+
+  .btn-log {
+    flex: 2; padding: 13px; background: linear-gradient(135deg, var(--gold), #c97f00);
+    border: none; border-radius: 12px; color: #0a0a0f;
+    font-family: Georgia, serif; font-size: 14px; font-weight: 700; cursor: pointer;
+  }
+
+  .btn-ghost {
+    background: none; border: none; color: var(--muted); cursor: pointer;
+    font-size: 12px; font-family: Georgia, serif; text-decoration: underline;
+    display: block; margin: 0 auto 8px; padding: 4px;
+  }
+
+  .btn-ride {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    width: 100%; padding: 15px; border: none; border-radius: 14px;
+    font-family: Georgia, serif; font-size: 15px; font-weight: 700;
+    cursor: pointer; letter-spacing: 0.02em; text-decoration: none; margin-bottom: 12px;
+  }
+  .btn-ride svg { width: 20px; height: 20px; flex-shrink: 0; }
+  .btn-uber { background: #ffffff; color: #000000; }
+  .btn-er   { background: var(--red); color: #ffffff; }
+
+  .er-info { font-size: 12px; color: var(--text); text-align: center; line-height: 1.5; margin: -4px 0 12px; }
+
+  .geo-status { font-size: 12px; color: var(--muted); text-align: center; margin-bottom: 8px; min-height: 16px; }
+
+  .gauge-card {
+    background: var(--bg2); border: 1px solid var(--border); border-radius: 20px;
+    padding: 24px 16px 18px; text-align: center; margin-bottom: 14px; transition: border-color 0.5s;
+  }
+  .gauge-svg { overflow: visible; display: block; margin: 0 auto; }
+  .gauge-label { font-size: 9px; fill: var(--faint); }
+  #arc-fill, #arc-dot { transition: all 0.5s; }
+
+  .bac-num { font-size: 52px; font-weight: 700; font-family: monospace; letter-spacing: -2px; transition: color 0.5s; line-height: 1; }
+  .bac-unit { font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted); margin-top: 3px; }
+
+  .status-pill {
+    display: inline-block; margin-top: 10px; padding: 5px 16px;
+    border-radius: 20px; font-size: 13px; font-weight: 600; border: 1px solid; transition: all 0.5s;
+  }
+
+  .sober-eta { margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .sober-eta span { color: var(--gold); font-weight: 600; }
+  .profile-note { margin-top: 6px; font-size: 11px; color: var(--faint); }
+
+  .tx-card { border-radius: 16px; padding: 16px; margin-bottom: 14px; border: 1px solid; transition: all 0.5s; }
+  .tx-header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .tx-icon { font-size: 18px; }
+  .tx-title { font-size: 13px; font-weight: 700; letter-spacing: 0.04em; }
+  .tx-body { font-size: 13px; line-height: 1.6; }
+  .tx-limit { font-size: 11px; color: var(--muted); margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+
+  .panel { background: var(--bg2); border: 1px solid var(--border); border-radius: 20px; padding: 18px; margin-bottom: 14px; }
+  .panel-title { font-size: 11px; letter-spacing: 0.15em; text-transform: uppercase; color: var(--muted); margin-bottom: 14px; }
+
+  .tab-row { display: flex; gap: 8px; margin-bottom: 14px; }
+  .tab {
+    flex: 1; padding: 9px; border: 1px solid var(--border); border-radius: 10px;
+    background: transparent; color: var(--muted); cursor: pointer;
+    font-family: Georgia, serif; font-size: 14px; transition: all 0.15s;
+  }
+  .tab[aria-selected="true"] { border-color: var(--gold); color: var(--gold); background: var(--gold-bg); }
+
+  .preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+  .preset-card { padding: 11px 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg3); cursor: pointer; text-align: left; transition: all 0.15s; font-family: Georgia, serif; }
+  .preset-card[aria-pressed="true"] { border-color: var(--gold); background: var(--gold-bg); }
+  .pc-name { display: block; font-size: 13px; font-weight: 600; color: var(--text); }
+  .preset-card[aria-pressed="true"] .pc-name { color: var(--gold); }
+  .pc-sub { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  .custom-row { display: flex; gap: 10px; margin-bottom: 12px; }
+  .custom-row > div { flex: 1; }
+  .btn-row { display: flex; gap: 10px; }
+
+  .drink-list { list-style: none; }
+  .drink-item { display: flex; align-items: center; gap: 10px; padding: 11px 12px; background: var(--bg3); border: 1px solid var(--border); border-radius: 12px; margin-bottom: 8px; }
+  .di-text { flex: 1; min-width: 0; }
+  .di-name { font-size: 14px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+  .di-meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .rm-btn { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 20px; padding: 2px 6px; border-radius: 6px; flex-shrink: 0; line-height: 1; }
+  .clear-btn { width: 100%; padding: 10px; background: transparent; border: 1px solid var(--border); border-radius: 10px; color: var(--muted); cursor: pointer; font-size: 12px; font-family: Georgia, serif; margin-top: 4px; }
+
+  .disclaimer { font-size: 11px; color: var(--faint); text-align: center; line-height: 1.7; padding: 0 8px; margin-bottom: 12px; }
+
+  .install-banner { background: var(--bg3); border: 1px solid var(--gold-dim); border-radius: 14px; padding: 12px 14px; margin-bottom: 16px; font-size: 13px; color: var(--muted); line-height: 1.6; }
+  .install-banner strong { color: var(--gold); }
+</style>
+</head>
+<body>
+
+<main class="screen" id="screen-setup" aria-label="Profile setup">
+  <header class="header">
+    <div class="logo-row">
+      <span class="logo-bac">BAC</span>
+      <span class="logo-sub">Tracker</span>
+      <span class="logo-state">Texas</span>
+    </div>
+    <div class="divider"></div>
+  </header>
+
+  <p class="install-banner" id="install-banner" hidden>
+    <strong>Install as app:</strong> Tap the browser menu and choose <em>"Add to Home screen"</em> to use this like a native app.
+  </p>
+
+  <p class="intro">Enter your details to track your BAC and get real-time Texas driving guidance.</p>
+
+  <div class="field">
+    <label class="field-label" for="inp-weight">Body weight (lbs)</label>
+    <input type="number" id="inp-weight" min="0" max="700" placeholder="e.g. 165" inputmode="numeric"
+           aria-describedby="weight-error" data-validate="clear" data-min="0" data-max="700">
+    <p class="error-msg" id="weight-error" role="alert"></p>
+  </div>
+
+  <div class="field">
+    <span class="field-label" id="sex-label">Biological sex</span>
+    <div class="seg-row" role="group" aria-labelledby="sex-label">
+      <button type="button" class="seg" data-sex="male" aria-pressed="true">Male</button>
+      <button type="button" class="seg" data-sex="female" aria-pressed="false">Female</button>
+    </div>
+    <p class="hint">Used for the Widmark r-factor</p>
+  </div>
+
+  <div class="field">
+    <span class="field-label" id="age-label">Age group <span class="field-label-note">(for Texas law)</span></span>
+    <div class="seg-row" role="group" aria-labelledby="age-label">
+      <button type="button" class="seg" data-age="adult" aria-pressed="true">21+</button>
+      <button type="button" class="seg" data-age="minor" aria-pressed="false">Under 21</button>
+      <button type="button" class="seg" data-age="cdl" aria-pressed="false">CDL</button>
+    </div>
+    <p class="hint">Texas applies different limits by age and license type</p>
+  </div>
+
+  <button type="button" class="btn-primary" id="btn-start">Start tracking</button>
+</main>
+
+<main class="screen" id="screen-tracker" aria-label="BAC tracker" hidden>
+  <header class="header">
+    <div class="logo-row">
+      <span class="logo-bac">BAC</span>
+      <span class="logo-sub">Tracker</span>
+      <span class="logo-state">Texas</span>
+    </div>
+    <div class="divider"></div>
+  </header>
+
+  <section class="gauge-card" id="gauge-card" aria-live="polite">
+    <svg class="gauge-svg" width="220" height="116" viewBox="0 0 220 116" aria-hidden="true">
+      <path id="arc-track" d="" fill="none" stroke="rgba(255,255,255,0.07)" stroke-width="10" stroke-linecap="round"/>
+      <path id="arc-fill" d="" fill="none" stroke-width="10" stroke-linecap="round"/>
+      <circle id="arc-dot" cx="37" cy="100" r="5"/>
+      <text id="lbl-min" class="gauge-label" text-anchor="end">0.00</text>
+      <text id="lbl-max" class="gauge-label" text-anchor="start">0.50</text>
+    </svg>
+    <div class="bac-num" id="bac-display">0.000</div>
+    <div class="bac-unit">% BAC</div>
+    <div class="status-pill" id="status-pill">Sober</div>
+    <div class="sober-eta" id="sober-eta" hidden>Sober in <span id="sober-val"></span></div>
+    <div class="profile-note" id="profile-note"></div>
+  </section>
+
+  <section class="tx-card" id="tx-card" aria-live="polite">
+    <div class="tx-header">
+      <span class="tx-icon" id="tx-icon" aria-hidden="true"></span>
+      <span class="tx-title" id="tx-title"></span>
+    </div>
+    <p class="tx-body" id="tx-body"></p>
+    <p class="tx-limit" id="tx-limit"></p>
+  </section>
+
+  <p class="geo-status" id="geo-status" role="status"></p>
+
+  <a id="uber-er-btn" class="btn-ride btn-er" href="https://m.uber.com/ul/" hidden>
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12 2a10 10 0 100 20A10 10 0 0012 2zm1 14.93V15a1 1 0 00-2 0v1.93A6.01 6.01 0 016.07 13H7a1 1 0 000-2h-.93A6.01 6.01 0 0111 6.07V7a1 1 0 002 0v-.93A6.01 6.01 0 0117.93 11H17a1 1 0 000 2h.93A6.01 6.01 0 0113 16.93zM12 13a1 1 0 110-2 1 1 0 010 2z"/>
+    </svg>
+    Emergency - Get Ride to Nearest ER
+  </a>
+  <p class="er-info" id="er-info" role="status" hidden></p>
+
+  <a id="uber-btn" class="btn-ride btn-uber" href="https://m.uber.com/ul/" hidden>
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm0 4.5a3 3 0 110 6 3 3 0 010-6zm6 13.5H6v-1.5c0-3.314 2.686-6 6-6s6 2.686 6 6V18z"/>
+    </svg>
+    Call a Ride with Uber
+  </a>
+
+  <button type="button" class="btn-outline" id="btn-open-panel" aria-controls="add-panel">+ Add a drink</button>
+
+  <section class="panel" id="add-panel" aria-labelledby="add-panel-title" hidden>
+    <h2 class="panel-title" id="add-panel-title">Log a drink</h2>
+    <div class="tab-row" role="tablist">
+      <button type="button" class="tab" role="tab" id="tab-preset" data-tab="preset" aria-selected="true" aria-controls="preset-section">Presets</button>
+      <button type="button" class="tab" role="tab" id="tab-custom" data-tab="custom" aria-selected="false" aria-controls="custom-section">Custom</button>
+    </div>
+    <div id="preset-section" role="tabpanel" aria-labelledby="tab-preset">
+      <div class="preset-grid" id="preset-grid"></div>
+    </div>
+    <div id="custom-section" role="tabpanel" aria-labelledby="tab-custom" hidden>
+      <div class="field field-tight">
+        <label class="field-label" for="c-name">Drink name</label>
+        <input type="text" id="c-name" value="My drink" maxlength="40" autocomplete="off">
+      </div>
+      <div class="custom-row">
+        <div>
+          <label class="field-label" for="c-abv">ABV %</label>
+          <input type="number" id="c-abv" min="0" max="100" step="0.1" value="5" inputmode="decimal"
+                 data-validate="clamp" data-min="0" data-max="100">
+        </div>
+        <div>
+          <label class="field-label" for="c-oz">fl oz</label>
+          <input type="number" id="c-oz" min="0" max="128" step="0.5" value="12" inputmode="decimal"
+                 data-validate="clamp" data-min="0" data-max="128">
+        </div>
+      </div>
+      <p class="error-msg" id="custom-error" role="alert"></p>
+    </div>
+    <div class="btn-row">
+      <button type="button" class="btn-cancel" id="btn-cancel">Cancel</button>
+      <button type="button" class="btn-log" id="btn-log">+ Log drink</button>
+    </div>
+  </section>
+
+  <section class="panel" id="log-panel" aria-labelledby="log-panel-title" hidden>
+    <h2 class="panel-title" id="log-panel-title">Drink log</h2>
+    <ul class="drink-list" id="drink-list"></ul>
+    <button type="button" class="clear-btn" id="btn-clear">Clear all</button>
+  </section>
+
+  <p class="disclaimer">For informational purposes only. BAC estimates vary by individual. If in doubt, do not drive.</p>
+  <button type="button" class="btn-ghost" id="btn-back">Change profile</button>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  const METABOLISM_RATE  = 0.015;
+  const WIDMARK_R        = { male: 0.68, female: 0.55 };
+  const ML_PER_OZ        = 29.5735;
+  const G_PER_ML_ETHANOL = 0.789;
+  const G_PER_LB         = 453.592;
+  const MS_PER_HOUR      = 3_600_000;
+  const BAC_MAX          = 0.50;
+  const BAC_ER_THRESHOLD = 0.20;
+  const WEIGHT_MAX       = 700;
+  const REFRESH_MS       = 30_000;
+  const GAUGE_RADIUS     = 80;
+  const GAUGE_CX         = 110;
+  const GAUGE_CY         = 100;
+  const GAUGE_START      = -210;
+  const GAUGE_END        = 30;
+  const UBER_BASE_URL    = 'https://m.uber.com/ul/';
+  const ER_LIST_URL      = 'er-hospitals.json';
+  const ER_LIST_TIMEOUT_MS = 10_000;
+  const ER_MAX_MILES     = 150;
+  const ER_TAP_MAX_WAIT_MS = 5000;
+  const EARTH_RADIUS_MI  = 3958.8;
+
+  const PRESETS = [
+    { name: 'Beer (regular)', abv: 5,  oz: 12  },
+    { name: 'Beer (IPA)',     abv: 7,  oz: 12  },
+    { name: 'Wine',           abv: 13, oz: 5   },
+    { name: 'Shot',           abv: 40, oz: 1.5 },
+    { name: 'Cocktail',       abv: 15, oz: 4   },
+    { name: 'Hard seltzer',   abv: 5,  oz: 12  },
+  ];
+
+  const TX_LIMITS = { adult: 0.08, cdl: 0.04, minor: 0 };
+  const TX_LIMIT_LABELS = {
+    adult: 'Age 21+ - Texas DWI limit is 0.08% BAC (Tex. Penal Code sec. 49.01, 49.04)',
+    cdl:   'CDL holders - Texas limit is 0.04% BAC in a commercial vehicle (Tex. Transp. Code sec. 522.081)',
+    minor: 'Under 21 - zero tolerance; any detectable alcohol is illegal (Tex. Alco. Bev. Code sec. 106.041)',
+  };
+  const AGE_LABELS = { adult: '21+', minor: 'under 21', cdl: 'CDL driver' };
+
+  const COLORS = {
+    green:   { color: '#34d399', bg: 'rgba(52, 211, 153, 0.12)' },
+    amber:   { color: '#fbbf24', bg: 'rgba(251, 191, 36, 0.12)' },
+    orange:  { color: '#fb923c', bg: 'rgba(251, 146, 60, 0.12)' },
+    red:     { color: '#f87171', bg: 'rgba(248, 113, 113, 0.12)' },
+    redDeep: { color: '#ef4444', bg: 'rgba(239, 68, 68, 0.12)' },
+  };
+
+  const ICON_OK    = '✅';
+  const ICON_WARN  = '⚠️';
+  const ICON_STOP  = '🚫';
+  const ICON_SIREN = '🚨';
+
+  const $ = id => document.getElementById(id);
+
+  const state = {
+    profile: { weightLbs: 0, sex: 'male', ageGroup: 'adult' },
+    drinks: [],
+    nextDrinkId: 1,
+    selectedPreset: 0,
+    activeTab: 'preset',
+    userCoords: null,
+    refreshTimer: null,
+    erLookup: null,
+  };
+
+  function clearOnExceed(input) {
+    const min = Number(input.dataset.min);
+    const max = Number(input.dataset.max);
+    const val = parseFloat(input.value);
+    const outOfRange = !Number.isNaN(val) && (val < min || val > max);
+    if (outOfRange) input.value = '';
+    input.classList.toggle('invalid', outOfRange);
+  }
+
+  function clampInput(input) {
+    const min = Number(input.dataset.min);
+    const max = Number(input.dataset.max);
+    const val = parseFloat(input.value);
+    if (Number.isNaN(val)) return;
+    if (val < min) input.value = min;
+    if (val > max) input.value = max;
+    input.classList.toggle('invalid', val < min || val > max);
+  }
+
+  function clearOnDash(event) {
+    if (event.key === '-' || event.key === 'Subtract') {
+      event.preventDefault();
+      event.target.value = '';
+      event.target.classList.remove('invalid');
+    }
+  }
+
+  const toRad = deg => deg * Math.PI / 180;
+  const wait  = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+  function gaugePoint(angle) {
+    return {
+      x: GAUGE_CX + GAUGE_RADIUS * Math.cos(toRad(angle)),
+      y: GAUGE_CY + GAUGE_RADIUS * Math.sin(toRad(angle)),
+    };
+  }
+
+  function gaugeArcPath(a1, a2, largeArc) {
+    const s = gaugePoint(a1);
+    const e = gaugePoint(a2);
+    return `M ${s.x.toFixed(1)} ${s.y.toFixed(1)} A ${GAUGE_RADIUS} ${GAUGE_RADIUS} 0 ${largeArc} 1 ${e.x.toFixed(1)} ${e.y.toFixed(1)}`;
+  }
+
+  function initGauge() {
+    $('arc-track').setAttribute('d', gaugeArcPath(GAUGE_START, GAUGE_END, 1));
+    const s = gaugePoint(GAUGE_START);
+    const e = gaugePoint(GAUGE_END);
+    $('lbl-min').setAttribute('x', s.x - 6);
+    $('lbl-min').setAttribute('y', s.y + 4);
+    $('lbl-max').setAttribute('x', e.x + 6);
+    $('lbl-max').setAttribute('y', e.y + 4);
+  }
+
+  function alcoholGrams(drink) {
+    return drink.oz * ML_PER_OZ * (drink.abv / 100) * G_PER_ML_ETHANOL;
+  }
+
+  /*
+   * Widmark estimate, evaluated drink by drink in time order so that
+   * elimination stops at zero between drinks spaced far apart.
+   */
+  function calcBAC(now = Date.now()) {
+    const { weightLbs, sex } = state.profile;
+    if (!state.drinks.length || weightLbs <= 0) return 0;
+
+    const bacPerGram = 100 / (weightLbs * G_PER_LB * WIDMARK_R[sex]);
+    const ordered = [...state.drinks].sort((a, b) => a.time - b.time);
+    const eliminate = (bac, fromMs, toMs) =>
+      Math.max(0, bac - METABOLISM_RATE * (toMs - fromMs) / MS_PER_HOUR);
+
+    let bac = 0;
+    let lastTime = ordered[0].time;
+    for (const drink of ordered) {
+      bac = eliminate(bac, lastTime, drink.time) + alcoholGrams(drink) * bacPerGram;
+      lastTime = drink.time;
+    }
+    return Math.min(eliminate(bac, lastTime, now), BAC_MAX);
+  }
+
+  function bacStatusStyle(bac) {
+    if (bac < 0.001) return { label: 'Sober',            ...COLORS.green };
+    if (bac < 0.04)  return { label: 'Minimal effect',   ...COLORS.green };
+    if (bac < 0.08)  return { label: 'Buzzed',           ...COLORS.amber };
+    if (bac < 0.15)  return { label: 'Impaired',         ...COLORS.orange };
+    if (bac < 0.25)  return { label: 'Heavily impaired', ...COLORS.red };
+    return                  { label: 'Danger zone',      ...COLORS.redDeep };
+  }
+
+  function texasStatus(bac) {
+    const { ageGroup } = state.profile;
+    const limit = TX_LIMITS[ageGroup];
+    const pct   = bac.toFixed(3);
+    const lim   = limit.toFixed(2);
+
+    if (bac >= BAC_ER_THRESHOLD) {
+      return {
+        tone: COLORS.redDeep, icon: ICON_SIREN, title: 'MEDICAL EMERGENCY RISK', ride: 'er',
+        body: `Your BAC (${pct}%) is dangerously high. Alcohol poisoning is a medical emergency. Do not drive. Get help immediately.`,
+      };
+    }
+    if (ageGroup === 'minor') {
+      return bac > 0
+        ? { tone: COLORS.red, icon: ICON_STOP, title: 'DO NOT DRIVE - ZERO TOLERANCE', ride: 'uber',
+            body: 'Texas law prohibits drivers under 21 from operating a vehicle with any detectable amount of alcohol.' }
+        : { tone: COLORS.green, icon: ICON_OK, title: 'NO ALCOHOL DETECTED', ride: null,
+            body: 'No alcohol logged. Remember: Texas has zero tolerance for drivers under 21.' };
+    }
+    if (bac === 0) {
+      return { tone: COLORS.green, icon: ICON_OK, title: 'LEGAL TO DRIVE IN TEXAS', ride: null,
+               body: 'Your estimated BAC is 0.000%. No alcohol is currently in your system.' };
+    }
+    if (bac < limit * 0.75) {
+      return { tone: COLORS.green, icon: ICON_OK, title: 'BELOW THE TEXAS LIMIT', ride: null,
+               body: `Your estimated BAC (${pct}%) is below the Texas legal limit of ${lim}%. You can still be charged with DWI if you have lost normal use of your faculties. Always use caution.` };
+    }
+    if (bac < limit) {
+      return { tone: COLORS.amber, icon: ICON_WARN, title: 'APPROACHING LEGAL LIMIT', ride: 'uber',
+               body: `Your BAC (${pct}%) is close to the Texas limit of ${lim}%. Do not drive - impairment begins below the legal limit.` };
+    }
+    return { tone: COLORS.red, icon: ICON_STOP, title: 'DO NOT DRIVE - ILLEGAL IN TEXAS', ride: 'uber',
+             body: `Your BAC (${pct}%) exceeds the Texas legal limit of ${lim}%. Driving is a criminal DWI offense and extremely dangerous.` };
+  }
+
+  function updateTexasCard(bac) {
+    const status = texasStatus(bac);
+    const card   = $('tx-card');
+    card.style.borderColor = status.tone.color;
+    card.style.background  = status.tone.bg;
+    $('tx-icon').textContent  = status.icon;
+    $('tx-title').textContent = status.title;
+    $('tx-title').style.color = status.tone.color;
+    $('tx-body').textContent  = status.body;
+    $('tx-limit').textContent = TX_LIMIT_LABELS[state.profile.ageGroup];
+    $('uber-btn').hidden    = status.ride !== 'uber';
+    $('uber-er-btn').hidden = status.ride !== 'er';
+    $('er-info').hidden     = status.ride !== 'er' || !$('er-info').textContent;
+    if (status.ride === 'er') prefetchNearestER();
+  }
+
+  function formatEta(totalMinutes) {
+    const h = Math.floor(totalMinutes / 60);
+    const m = totalMinutes % 60;
+    return h ? `${h}h ${m}m` : `${m}m`;
+  }
+
+  function refresh() {
+    const bac         = calcBAC();
+    const pct         = Math.min(bac / BAC_MAX, 1);
+    const needleAngle = GAUGE_START + (GAUGE_END - GAUGE_START) * pct;
+    const status      = bacStatusStyle(bac);
+    const fill        = $('arc-fill');
+    const dot         = $('arc-dot');
+
+    if (pct > 0) fill.setAttribute('d', gaugeArcPath(GAUGE_START, needleAngle, pct > 0.5 ? 1 : 0));
+    fill.style.display = pct > 0 ? '' : 'none';
+    fill.style.stroke  = status.color;
+
+    const ep = gaugePoint(needleAngle);
+    dot.setAttribute('cx', ep.x.toFixed(1));
+    dot.setAttribute('cy', ep.y.toFixed(1));
+    dot.style.fill = status.color;
+
+    $('gauge-card').style.borderColor = `${status.color}44`;
+
+    const display = $('bac-display');
+    display.textContent = bac.toFixed(3);
+    display.style.color = status.color;
+
+    const pill = $('status-pill');
+    pill.textContent       = status.label;
+    pill.style.color       = status.color;
+    pill.style.borderColor = `${status.color}55`;
+    pill.style.background  = status.bg;
+
+    $('sober-eta').hidden = bac <= 0;
+    if (bac > 0) $('sober-val').textContent = formatEta(Math.ceil((bac / METABOLISM_RATE) * 60));
+
+    updateTexasCard(bac);
+  }
+
+  function setGroupSelection(attr, value) {
+    document.querySelectorAll(`[data-${attr}]`).forEach(btn => {
+      btn.setAttribute('aria-pressed', String(btn.dataset[attr] === value));
+    });
+  }
+
+  function showGeoStatus(message, clearAfterMs) {
+    const el = $('geo-status');
+    el.textContent = message;
+    if (clearAfterMs) setTimeout(() => { if (el.textContent === message) el.textContent = ''; }, clearAfterMs);
+  }
+
+  function getLocation({ silent = false } = {}) {
+    return new Promise(resolve => {
+      if (!navigator.geolocation) {
+        if (!silent) showGeoStatus('Location unavailable on this device.', 4000);
+        resolve(null);
+        return;
+      }
+      if (!silent) showGeoStatus('Getting your location...');
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          state.userCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          if (!silent) showGeoStatus('Location found.', 3000);
+          resolve(state.userCoords);
+        },
+        () => {
+          if (!silent) showGeoStatus('Location access denied. Opening Uber without coordinates.', 4000);
+          resolve(null);
+        },
+        { timeout: 8000, maximumAge: 60_000 }
+      );
+    });
+  }
+
+  function distanceMiles(a, b) {
+    const dLat = toRad(b.lat - a.lat);
+    const dLng = toRad(b.lng - a.lng);
+    const h = Math.sin(dLat / 2) ** 2
+      + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+    return 2 * EARTH_RADIUS_MI * Math.asin(Math.sqrt(h));
+  }
+
+  let erListPromise = null;
+
+  /*
+   * Loads the hospital list that ships with the app (built from U.S.
+   * government data by scripts/build-er-hospitals.mjs). It comes from the
+   * same server as this page, so the user's location is never sent anywhere
+   * except in the Uber link.
+   */
+  function loadERList() {
+    if (!erListPromise) {
+      erListPromise = (async () => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), ER_LIST_TIMEOUT_MS);
+        try {
+          const res = await fetch(ER_LIST_URL, { signal: controller.signal });
+          if (!res.ok) throw new Error(`Hospital list HTTP ${res.status}`);
+          const data = await res.json();
+          if (!Array.isArray(data.hospitals)) throw new Error('Unexpected hospital list');
+          return data.hospitals;
+        } finally {
+          clearTimeout(timer);
+        }
+      })().catch(err => {
+        erListPromise = null;
+        throw err;
+      });
+    }
+    return erListPromise;
+  }
+
+  /*
+   * Finds the closest hospital that reports an emergency department to
+   * Medicare, within ER_MAX_MILES (the list covers Texas and its neighbor
+   * states). Returns null when nothing is close enough.
+   */
+  async function findNearestER(coords) {
+    let best = null;
+    for (const h of await loadERList()) {
+      const miles = distanceMiles(coords, h);
+      if (!best || miles < best.miles) best = { ...h, miles };
+    }
+    return best && best.miles <= ER_MAX_MILES ? best : null;
+  }
+
+  function showERInfo(text) {
+    const el = $('er-info');
+    el.textContent = text;
+    el.hidden = !text || $('uber-er-btn').hidden;
+  }
+
+  function lookupNearestER(coords) {
+    if (!state.erLookup) {
+      showERInfo('Finding the nearest emergency room...');
+      state.erLookup = findNearestER(coords)
+        .then(er => {
+          showERInfo(er
+            ? `Nearest ER: ${er.name} (${er.miles.toFixed(1)} mi)`
+            : 'No emergency room found nearby. Choose a hospital in Uber.');
+          return er;
+        })
+        .catch(() => {
+          state.erLookup = null;
+          showERInfo('Could not look up the nearest ER. Choose a hospital in Uber.');
+          return null;
+        });
+    }
+    return state.erLookup;
+  }
+
+  async function prefetchNearestER() {
+    if (state.erLookup) return;
+    const coords = state.userCoords || await getLocation({ silent: true });
+    if (coords) lookupNearestER(coords);
+  }
+
+  function buildUberUrl(coords, er) {
+    const params = ['action=setPickup'];
+    if (coords) {
+      params.push(`pickup[latitude]=${coords.lat}`, `pickup[longitude]=${coords.lng}`);
+    } else {
+      params.push('pickup=my_location');
+    }
+    if (er) {
+      params.push(
+        `dropoff[latitude]=${er.lat}`,
+        `dropoff[longitude]=${er.lng}`,
+        `dropoff[nickname]=${encodeURIComponent(er.name)}`
+      );
+      if (er.address) params.push(`dropoff[formatted_address]=${encodeURIComponent(er.address)}`);
+    }
+    return `${UBER_BASE_URL}?${params.join('&')}`;
+  }
+
+  async function openUber(event, toER) {
+    event.preventDefault();
+    const coords = state.userCoords || await getLocation();
+    const er = toER && coords
+      ? await Promise.race([lookupNearestER(coords), wait(ER_TAP_MAX_WAIT_MS).then(() => null)])
+      : null;
+    window.location.href = buildUberUrl(coords, er);
+  }
+
+  function showScreen(id) {
+    $('screen-setup').hidden   = id !== 'screen-setup';
+    $('screen-tracker').hidden = id !== 'screen-tracker';
+    window.scrollTo(0, 0);
+  }
+
+  function startTracking() {
+    const input  = $('inp-weight');
+    const weight = parseFloat(input.value);
+    if (!(weight > 0 && weight <= WEIGHT_MAX)) {
+      input.classList.add('invalid');
+      $('weight-error').textContent = `Please enter a valid weight (1-${WEIGHT_MAX} lbs).`;
+      input.focus();
+      return;
+    }
+    $('weight-error').textContent = '';
+    state.profile.weightLbs = weight;
+
+    const { sex, ageGroup } = state.profile;
+    $('profile-note').textContent = `${weight} lbs - ${sex} - ${AGE_LABELS[ageGroup]}`;
+    showScreen('screen-tracker');
+    refresh();
+
+    clearInterval(state.refreshTimer);
+    state.refreshTimer = setInterval(() => { if (state.drinks.length) refresh(); }, REFRESH_MS);
+    getLocation({ silent: true });
+  }
+
+  function goBack() {
+    clearInterval(state.refreshTimer);
+    state.drinks = [];
+    state.userCoords = null;
+    state.erLookup = null;
+    showERInfo('');
+    closePanel();
+    renderLog();
+    showScreen('screen-setup');
+  }
+
+  function openPanel() {
+    $('btn-open-panel').hidden = true;
+    $('add-panel').hidden = false;
+  }
+
+  function closePanel() {
+    $('btn-open-panel').hidden = false;
+    $('add-panel').hidden = true;
+    $('custom-error').textContent = '';
+  }
+
+  function switchTab(tab) {
+    state.activeTab = tab;
+    document.querySelectorAll('[data-tab]').forEach(btn => {
+      btn.setAttribute('aria-selected', String(btn.dataset.tab === tab));
+    });
+    $('preset-section').hidden = tab !== 'preset';
+    $('custom-section').hidden = tab !== 'custom';
+  }
+
+  function selectPreset(index) {
+    state.selectedPreset = index;
+    document.querySelectorAll('.preset-card').forEach((el, i) => {
+      el.setAttribute('aria-pressed', String(i === index));
+    });
+  }
+
+  function buildPresets() {
+    const grid = $('preset-grid');
+    grid.replaceChildren(...PRESETS.map((preset, i) => {
+      const btn  = document.createElement('button');
+      const name = document.createElement('span');
+      const sub  = document.createElement('span');
+      btn.type = 'button';
+      btn.className = 'preset-card';
+      btn.setAttribute('aria-pressed', String(i === state.selectedPreset));
+      name.className = 'pc-name';
+      name.textContent = preset.name;
+      sub.className = 'pc-sub';
+      sub.textContent = `${preset.abv}% · ${preset.oz} fl oz`;
+      btn.append(name, sub);
+      btn.addEventListener('click', () => selectPreset(i));
+      return btn;
+    }));
+  }
+
+  function readCustomDrink() {
+    const name = $('c-name').value.trim() || 'Drink';
+    const abv  = parseFloat($('c-abv').value);
+    const oz   = parseFloat($('c-oz').value);
+    if (!(abv > 0 && abv <= 100 && oz > 0 && oz <= 128)) {
+      $('custom-error').textContent = 'Please enter an ABV and an amount greater than 0.';
+      return null;
+    }
+    $('custom-error').textContent = '';
+    return { name, abv, oz };
+  }
+
+  function logDrink() {
+    const drink = state.activeTab === 'preset' ? PRESETS[state.selectedPreset] : readCustomDrink();
+    if (!drink) return;
+    state.drinks.push({ ...drink, id: state.nextDrinkId++, time: Date.now() });
+    closePanel();
+    renderLog();
+    refresh();
+  }
+
+  function removeDrink(id) {
+    state.drinks = state.drinks.filter(d => d.id !== id);
+    renderLog();
+    refresh();
+  }
+
+  function clearAll() {
+    state.drinks = [];
+    renderLog();
+    refresh();
+  }
+
+  function timeAgo(ms) {
+    const minutes = (Date.now() - ms) / 60_000;
+    if (minutes < 1)  return 'just now';
+    if (minutes < 60) return `${Math.floor(minutes)}m ago`;
+    return `${Math.floor(minutes / 60)}h ${Math.floor(minutes % 60)}m ago`;
+  }
+
+  function drinkListItem(drink) {
+    const li   = document.createElement('li');
+    const text = document.createElement('div');
+    const name = document.createElement('div');
+    const meta = document.createElement('div');
+    const rm   = document.createElement('button');
+
+    li.className   = 'drink-item';
+    text.className = 'di-text';
+    name.className = 'di-name';
+    meta.className = 'di-meta';
+    name.textContent = drink.name;
+    meta.textContent = `${drink.abv}% · ${drink.oz} fl oz · ${timeAgo(drink.time)}`;
+
+    rm.type = 'button';
+    rm.className = 'rm-btn';
+    rm.textContent = '×';
+    rm.setAttribute('aria-label', `Remove ${drink.name}`);
+    rm.addEventListener('click', () => removeDrink(drink.id));
+
+    text.append(name, meta);
+    li.append(text, rm);
+    return li;
+  }
+
+  function renderLog() {
+    $('log-panel').hidden = !state.drinks.length;
+    $('drink-list').replaceChildren(...[...state.drinks].reverse().map(drinkListItem));
+  }
+
+  function bindEvents() {
+    document.querySelectorAll('input[type="number"]').forEach(input => {
+      input.addEventListener('keydown', clearOnDash);
+      input.addEventListener('input', () => {
+        if (input.dataset.validate === 'clear') clearOnExceed(input);
+        else clampInput(input);
+      });
+    });
+
+    document.querySelectorAll('[data-sex]').forEach(btn => btn.addEventListener('click', () => {
+      state.profile.sex = btn.dataset.sex;
+      setGroupSelection('sex', btn.dataset.sex);
+    }));
+    document.querySelectorAll('[data-age]').forEach(btn => btn.addEventListener('click', () => {
+      state.profile.ageGroup = btn.dataset.age;
+      setGroupSelection('age', btn.dataset.age);
+    }));
+    document.querySelectorAll('[data-tab]').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    $('btn-start').addEventListener('click', startTracking);
+    $('btn-back').addEventListener('click', goBack);
+    $('btn-open-panel').addEventListener('click', openPanel);
+    $('btn-cancel').addEventListener('click', closePanel);
+    $('btn-log').addEventListener('click', logDrink);
+    $('btn-clear').addEventListener('click', clearAll);
+    $('uber-btn').addEventListener('click', e => openUber(e, false));
+    $('uber-er-btn').addEventListener('click', e => openUber(e, true));
+  }
+
+  function init() {
+    initGauge();
+    buildPresets();
+    bindEvents();
+    $('install-banner').hidden = window.matchMedia('(display-mode: standalone)').matches;
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
